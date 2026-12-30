@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=11.1"
+set "LOCAL_VERSION=11.2"
 chcp 65001 >nul
 
 :: External commands for use in bat files

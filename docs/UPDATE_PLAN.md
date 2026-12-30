@@ -56,6 +56,7 @@
 - [x] Пресеты v11.1 на winws2: DiscordFix / DiscordFix (ALT) / UltimateFix / YoutubeFix (профили, import-шаблоны, `--lua-desync`).
 - [x] `service.bat`: установка службы на обоих движках (winws2 — парсер с `--chdir`, как в Flowseal 2.0.0), статус/стоп видят winws2, исправлено сравнение версий и подстановка `%GameFilter%`.
 - [x] Автоподбор пресета: свой тестер `utils/autoselect.ps1` + `АВТОПОДБОР стратегии.bat` + пункт 13 в service.bat (7 HTTPS-эндпоинтов, скоринг, отчёт, best_preset.txt).
+- [x] **11.2**: автоподбор под провайдера — группы Discord/YouTube, приоритет «работают оба», вторая волна из 12 старых стратегий (аналог автопоиска howdyho), ключи -Extended/-Presets.
 - [x] CI: `.github/workflows/release.yml` (тег `v*` → проверки → zip → Release), `checks.yml` (push/PR), `scripts/check_build.py`, `scripts/make_release.py`.
 - [x] 62 старых батника переведены LF → CRLF.
 - [x] Репозиторий сделан публичным — анонимная проверка обновлений работает.

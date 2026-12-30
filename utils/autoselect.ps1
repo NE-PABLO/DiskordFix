@@ -1,9 +1,11 @@
-# DiscordFix 11.1 - automatic preset selection (beta)
-# Launches each preset, probes Discord/YouTube HTTPS endpoints, scores and picks the best.
-# UDP voice is NOT tested here - verify voice chat in Discord manually with the winning preset.
+# DiscordFix 11.2 - automatic preset selection (beta)
+# Finds a preset that works on YOUR ISP for BOTH Discord and YouTube at the same time.
+# Wave 1: current v11/v11.1 presets. If none passes both services, wave 2 runs the
+# legacy UltimateFix/RussiaFix strategies (the ones howdyho's auto-search used).
+# UDP voice is NOT tested here - verify voice chat in Discord manually with the winner.
 # Requires admin rights and no installed "zapret" service (run presets standalone).
 
-param([string[]]$Presets)
+param([string[]]$Presets, [switch]$Extended)
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot
@@ -27,21 +29,33 @@ if ($svc -and $svc.Status -eq 'Running') {
     exit 1
 }
 
-if (-not $Presets -or $Presets.Count -eq 0) {
-    $Presets = @(
-        'DiscordFix v11.1.bat',
-        'DiscordFix v11.1 (ALT).bat',
-        'DiscordFix v11.bat',
-        'DiscordFix v11 (ALT).bat',
-        'UltimateFix v11.1.bat',
-        'UltimateFix v11.bat'
-    )
+$wave1 = @(
+    'UltimateFix v11.1.bat',
+    'UltimateFix v11.bat',
+    'DiscordFix v11.1.bat',
+    'DiscordFix v11.1 (ALT).bat',
+    'DiscordFix v11.bat',
+    'DiscordFix v11 (ALT).bat'
+)
+$wave2 = @(
+    'UltimateFix v9.3.bat',
+    'UltimateFix v9.2.bat',
+    'UltimateFix.bat',
+    'UltimateFix_ALT.bat',
+    'UltimateFix_ALT_v2.bat',
+    'UltimateFix_ALT_v3.bat',
+    'UltimateFix_ALT_v4.bat',
+    'UltimateFix_ALT_v5.bat',
+    'UltimateFix_ALT_EXTENDED.bat',
+    'UltimateFix (для Билайн, Ростелеком, Инфолинк).bat',
+    'UltimateFix (для МГТС).bat',
+    'RussiaFix (ALT).bat'
+)
+if ($Presets -and $Presets.Count -gt 0) {
+    $wave1 = $Presets
+    $wave2 = @()
 }
-$Presets = $Presets | Where-Object { Test-Path (Join-Path $preconfigs $_) }
-if ($Presets.Count -eq 0) {
-    Write-Host "[ERROR] No presets found in pre-configs." -ForegroundColor Red
-    exit 1
-}
+if ($Extended) { $wave1 = $wave1 + $wave2; $wave2 = @() }
 
 # HTTPS endpoints: any HTTP response (even 4xx) means the TLS handshake got through the DPI.
 $endpoints = [ordered]@{
@@ -52,6 +66,10 @@ $endpoints = [ordered]@{
     'Discord Main'   = 'https://discord.com/'
     'YouTube'        = 'https://www.youtube.com/'
     'GoogleVideo'    = 'https://redirector.googlevideo.com/'
+}
+$groups = [ordered]@{
+    'Discord' = @('Discord API','Discord Gateway','Discord CDN','Discord Media','Discord Main')
+    'YouTube' = @('YouTube','GoogleVideo')
 }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -107,8 +125,50 @@ function Log {
     $report.Add($msg)
 }
 
-Log "=== DiscordFix 11.1 auto-selection $(Get-Date -Format 'yyyy-MM-dd HH:mm') ==="
-Log "Presets: $($Presets -join ', ')"
+function Test-Preset {
+    param([string]$Preset)
+    Log "--- Testing: $Preset ---" 'Cyan'
+    Stop-Zapret
+    $bat = Join-Path $preconfigs $Preset
+    Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"$bat`"`"" -WindowStyle Minimized
+    Start-Sleep -Seconds 5
+
+    $running = (Get-Process -Name 'winws','winws2' -ErrorAction SilentlyContinue)
+    if (-not $running) {
+        Log "  [WARN] engine did not start, skipping" 'Yellow'
+        return [pscustomobject]@{ Preset = $Preset; Score = -1; GroupsFull = 0; GroupOk = @{}; TotalMs = 999999 }
+    }
+
+    $res = Test-Round
+    $ok = 0; $totalMs = 0; $groupOk = @{}
+    foreach ($name in $res.Keys) {
+        $r = $res[$name]
+        $totalMs += $r.Ms
+        if ($r.Ok) { $ok++ }
+        $mark = if ($r.Ok) { 'OK  ' } else { 'FAIL' }
+        Log ("  {0,-16} {1}  {2}  {3} ms" -f $name, $mark, $r.Info, $r.Ms)
+    }
+    $groupsFull = 0
+    foreach ($g in $groups.Keys) {
+        $passed = @($groups[$g] | Where-Object { $res[$_].Ok }).Count
+        $total = $groups[$g].Count
+        $groupOk[$g] = "$passed/$total"
+        if ($passed -eq $total) { $groupsFull++ }
+        $color = if ($passed -eq $total) { 'Green' } elseif ($passed -gt 0) { 'Yellow' } else { 'Red' }
+        Log ("  {0,-8} {1}/{2}" -f $g, $passed, $total) $color
+    }
+    Log ("  Score: $ok / $($endpoints.Count)  (total $totalMs ms)" 'Green')
+    Log ""
+    return [pscustomobject]@{ Preset = $Preset; Score = $ok; GroupsFull = $groupsFull; GroupOk = $groupOk; TotalMs = $totalMs }
+}
+
+function Rank-Scores {
+    param($Scores)
+    $Scores | Sort-Object -Property @{Expression='GroupsFull';Descending=$true}, @{Expression='Score';Descending=$true}, @{Expression='TotalMs';Descending=$false}
+}
+
+Log "=== DiscordFix auto-selection $(Get-Date -Format 'yyyy-MM-dd HH:mm') ==="
+Log "Goal: a preset where BOTH Discord and YouTube work on your ISP."
 Log ""
 
 Stop-Zapret
@@ -122,52 +182,42 @@ foreach ($name in $baseline.Keys) {
 Log ""
 
 $scores = @()
-foreach ($preset in $Presets) {
-    Log "--- Testing: $preset ---" 'Cyan'
-    Stop-Zapret
-    $bat = Join-Path $preconfigs $preset
-    Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"$bat`"`"" -WindowStyle Minimized
-    Start-Sleep -Seconds 5
+foreach ($p in ($wave1 | Where-Object { Test-Path (Join-Path $preconfigs $_) })) {
+    $scores += Test-Preset -Preset $p
+}
 
-    $running = (Get-Process -Name 'winws','winws2' -ErrorAction SilentlyContinue)
-    if (-not $running) {
-        Log "  [WARN] engine did not start, skipping" 'Yellow'
-        $scores += [pscustomobject]@{ Preset = $preset; Score = -1; TotalMs = 999999; Details = 'not started' }
-        continue
-    }
-
-    $res = Test-Round
-    $ok = 0; $totalMs = 0; $details = @()
-    foreach ($name in $res.Keys) {
-        $r = $res[$name]
-        $totalMs += $r.Ms
-        if ($r.Ok) { $ok++ }
-        $mark = if ($r.Ok) { 'OK  ' } else { 'FAIL' }
-        Log ("  {0,-16} {1}  {2}  {3} ms" -f $name, $mark, $r.Info, $r.Ms)
-        $details += "$name=$mark"
-    }
-    Log ("  Score: $ok / $($endpoints.Count)  (total $totalMs ms)" 'Green')
+$best = Rank-Scores $scores | Select-Object -First 1
+if ($best.GroupsFull -lt 2 -and $wave2.Count -gt 0) {
+    Log "=== No preset passed BOTH services. Wave 2: legacy strategies ===" 'Yellow'
     Log ""
-    $scores += [pscustomobject]@{ Preset = $preset; Score = $ok; TotalMs = $totalMs; Details = ($details -join ' ') }
+    foreach ($p in ($wave2 | Where-Object { Test-Path (Join-Path $preconfigs $_) })) {
+        $scores += Test-Preset -Preset $p
+    }
 }
 
 Stop-Zapret
 
-Log "=== Results ===" 'Yellow'
-$ranked = $scores | Sort-Object -Property @{Expression='Score';Descending=$true}, @{Expression='TotalMs';Descending=$false}
+Log "=== Results (ranked: both services first, then score, then speed) ===" 'Yellow'
+$ranked = Rank-Scores $scores
 foreach ($s in $ranked) {
-    Log ("  {0,-32} {1}/{2}  {3} ms" -f $s.Preset, $s.Score, $endpoints.Count, $s.TotalMs)
+    $g = ($s.GroupOk.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join '  '
+    Log ("  {0,-52} {1}/{2}  {3}  {4} ms" -f $s.Preset, $s.Score, $endpoints.Count, $g, $s.TotalMs)
 }
 
 $best = $ranked | Select-Object -First 1
 Log ""
 if ($best.Score -le 0) {
-    Log "No preset passed any HTTPS test. Check network/ISP, try ALT presets or blockcheck." 'Red'
+    Log "No preset passed any HTTPS test. Check network/ISP, DNS (1.1.1.1), disable VPN/WARP," 'Red'
+    Log "or run blockcheck.cmd for a deep probe." 'Red'
+} elseif ($best.GroupsFull -eq 2) {
+    Log "BEST PRESET (Discord + YouTube both OK): $($best.Preset)" 'Green'
+    Set-Content -Path (Join-Path $utilsDir 'best_preset.txt') -Value $best.Preset -Encoding UTF8
 } else {
-    Log "BEST PRESET: $($best.Preset)" 'Green'
-    Log "NOTE: UDP voice is not tested - join a Discord voice channel to verify." 'Yellow'
+    Log "BEST PARTIAL PRESET: $($best.Preset) - not all services passed." 'Yellow'
+    Log "Try it live; if voice/video still fails, run blockcheck.cmd or report your ISP." 'Yellow'
     Set-Content -Path (Join-Path $utilsDir 'best_preset.txt') -Value $best.Preset -Encoding UTF8
 }
+Log "NOTE: UDP voice is not tested - join a Discord voice channel to verify." 'Yellow'
 
 $reportPath = Join-Path $utilsDir 'autoselect_report.txt'
 $report | Set-Content -Path $reportPath -Encoding UTF8
