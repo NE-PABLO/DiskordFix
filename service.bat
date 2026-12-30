@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=9.3.0"
+set "LOCAL_VERSION=11.0.0"
 chcp 65001 >nul
 
 :: External commands for use in bat files
@@ -68,7 +68,7 @@ echo 6. Switch Check Updates (%CheckUpdatesStatus%)
 echo 7. Switch Game Filter (%GameFilterStatus%)
 echo 8. Switch ipset mode (%IPsetStatus%)
 echo 9. Update IP Lists
-echo 10. Update hosts file (for Discord voice)
+echo 10. Cleanup WinDivert driver
 echo 11. Run Tests
 echo 12. Clear Discord Cache
 echo 0. Exit
@@ -84,7 +84,7 @@ if "%menu_choice%"=="6" goto check_updates_switch
 if "%menu_choice%"=="7" goto game_switch
 if "%menu_choice%"=="8" goto ipset_switch
 if "%menu_choice%"=="9" goto update_ipset
-if "%menu_choice%"=="10" goto hosts_update
+if "%menu_choice%"=="10" goto windivert_cleanup
 if "%menu_choice%"=="11" goto run_tests
 if "%menu_choice%"=="12" goto clear_discord_cache
 if "%menu_choice%"=="0" exit /b
@@ -426,6 +426,8 @@ cls
 
 set "checkUpdatesFlag=%~dp0utils\check_updates.enabled"
 
+if not exist "%~dp0utils\" mkdir "%~dp0utils"
+
 if not exist "%checkUpdatesFlag%" (
     echo Enabling check updates...
     echo ENABLED > "%checkUpdatesFlag%"
@@ -506,76 +508,25 @@ pause
 goto menu
 
 
-:: HOSTS UPDATE
-:hosts_update
+:: WINDIVERT CLEANUP
+:windivert_cleanup
 chcp 437 > nul
 cls
 
-set "hostsFile=%SystemRoot%\System32\drivers\etc\hosts"
-set "hostsUrl=https://raw.githubusercontent.com/nickspaargaren/no-google/master/categories/discord_hosts.txt"
-set "tempFile=%TEMP%\discordfix_hosts.txt"
-set "needsUpdate=0"
-
-echo Checking hosts file for Discord entries...
+echo Stopping and removing WinDivert driver...
+echo (useful before deleting the build folder or when the driver is stuck)
 echo:
 
-:: try to download discord hosts
-if exist "%SystemRoot%\System32\curl.exe" (
-    curl -L -s -o "%tempFile%" "%hostsUrl%" 2>nul
+net stop "WinDivert" >nul 2>&1
+sc delete "WinDivert" >nul 2>&1
+net stop "WinDivert14" >nul 2>&1
+sc delete "WinDivert14" >nul 2>&1
+
+sc query "WinDivert" >nul 2>&1
+if !errorlevel!==0 (
+    call :PrintYellow "WinDivert still present. Reboot may be required."
 ) else (
-    powershell -Command ^
-        "$url = '%hostsUrl%';" ^
-        "$out = '%tempFile%';" ^
-        "$res = Invoke-WebRequest -Uri $url -TimeoutSec 10 -UseBasicParsing;" ^
-        "if ($res.StatusCode -eq 200) { $res.Content | Out-File -FilePath $out -Encoding UTF8 } else { exit 1 }"
-)
-
-if not exist "%tempFile%" (
-    call :PrintYellow "Could not download Discord hosts, using built-in list..."
-    
-    :: create temp file with built-in Discord IPs
-    (
-        echo # Discord voice servers
-        echo 66.22.196.0 voice.discord.com
-        echo 66.22.197.0 voice.discord.com
-        echo 66.22.198.0 voice.discord.com
-        echo 66.22.199.0 voice.discord.com
-        echo 66.22.200.0 voice.discord.com
-        echo 66.22.201.0 voice.discord.com
-        echo 66.22.202.0 voice.discord.com
-        echo 66.22.203.0 voice.discord.com
-        echo 66.22.204.0 voice.discord.com
-        echo 66.22.205.0 voice.discord.com
-        echo 66.22.206.0 voice.discord.com
-        echo 66.22.207.0 voice.discord.com
-        echo 66.22.208.0 voice.discord.com
-        echo 66.22.209.0 voice.discord.com
-        echo 66.22.210.0 voice.discord.com
-        echo 66.22.211.0 voice.discord.com
-        echo 66.22.212.0 voice.discord.com
-        echo 66.22.213.0 voice.discord.com
-        echo 66.22.214.0 voice.discord.com
-        echo 66.22.215.0 voice.discord.com
-    ) > "%tempFile%"
-)
-
-:: check if hosts file needs update
-findstr /C:"discord" "%hostsFile%" >nul 2>&1
-if !errorlevel! neq 0 (
-    echo Discord entries not found in hosts file
-    set "needsUpdate=1"
-)
-
-if "%needsUpdate%"=="1" (
-    echo:
-    call :PrintYellow "Hosts file may need to be updated"
-    call :PrintYellow "Please manually copy Discord entries to your hosts file"
-    
-    start notepad "%tempFile%"
-    explorer /select,"%hostsFile%"
-) else (
-    call :PrintGreen "Hosts file already contains Discord entries"
-    if exist "%tempFile%" del /f /q "%tempFile%"
+    call :PrintGreen "WinDivert driver cleaned up."
 )
 
 echo:
@@ -619,7 +570,7 @@ chcp 65001 > nul
 echo Checking for updates...
 echo:
 
-set "GITHUB_REPO=https://api.github.com/repos/Flowseal/zapret-discord-youtube/releases/latest"
+set "GITHUB_REPO=https://api.github.com/repos/NE-PABLO/DiskordFix/releases/latest"
 
 :: get latest version
 for /f "tokens=*" %%a in ('powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { (Invoke-RestMethod -Uri '%GITHUB_REPO%' -TimeoutSec 10).tag_name } catch { 'error' }"') do set "REMOTE_VERSION=%%a"
@@ -639,7 +590,7 @@ if "v%LOCAL_VERSION%"=="%REMOTE_VERSION%" (
     call :PrintGreen "You have the latest version!"
 ) else (
     call :PrintYellow "New version available: %REMOTE_VERSION%"
-    call :PrintYellow "Visit: https://github.com/Flowseal/zapret-discord-youtube/releases"
+    call :PrintYellow "Run 'ОБНОВИТЬ сборку.bat' or visit: https://github.com/NE-PABLO/DiskordFix/releases"
 )
 
 if not "%~1"=="soft" pause
@@ -648,9 +599,9 @@ goto menu
 
 :: CHECK COMMAND
 :check_command
-where %1 >nul 2>&1
-if %errorlevel% neq 0 (
-    echo WARNING: %1 not found in PATH
+where %~1 >nul 2>&1
+if errorlevel 1 (
+    call :PrintRed "Command '%~1' not found"
 )
 exit /b
 
@@ -765,7 +716,7 @@ echo Downloading all IP lists...
 echo:
 
 :: ipsum (aggregated)
-echo [1/3] Downloading ipsum.lst...
+echo [1/2] Downloading ipsum.lst...
 powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest -Uri 'https://antifilter.download/list/ipsum.lst' -OutFile '!LISTS_PATH!ipset-russia.txt.new' -UseBasicParsing -TimeoutSec 30 } catch { exit 1 }"
 if !errorlevel!==0 (
     for %%A in ("!LISTS_PATH!ipset-russia.txt.new") do set "filesize=%%~zA"
@@ -781,26 +732,9 @@ if !errorlevel!==0 (
     call :PrintRed "Failed to download ipsum.lst"
 )
 
-:: discord IPs
-echo [2/3] Downloading Discord IPs...
-powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/nickspaargaren/no-google/master/categories/discord.txt' -OutFile '!LISTS_PATH!ipset-discord.txt.new' -UseBasicParsing -TimeoutSec 30 } catch { exit 1 }"
-if !errorlevel!==0 (
-    for %%A in ("!LISTS_PATH!ipset-discord.txt.new") do set "filesize=%%~zA"
-    if !filesize! GTR 100 (
-        move /y "!LISTS_PATH!ipset-discord.txt.new" "!LISTS_PATH!ipset-discord.txt" > nul
-        call :PrintGreen "Updated ipset-discord.txt"
-    ) else (
-        del /f /q "!LISTS_PATH!ipset-discord.txt.new" 2>nul
-        call :PrintYellow "Discord IPs too small, skipped"
-    )
-) else (
-    del /f /q "!LISTS_PATH!ipset-discord.txt.new" 2>nul
-    call :PrintYellow "Discord IPs not updated (optional)"
-)
-
 :: community hostlist
-echo [3/3] Downloading community hostlist...
-powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest -Uri 'https://antifilter.download/list/domains.lst' -OutFile '!LISTS_PATH!list-community.txt.new' -UseBasicParsing -TimeoutSec 30 } catch { exit 1 }"
+echo [2/2] Downloading community hostlist...
+powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest -Uri 'https://antifilter.download/list/domains.lst' -OutFile '!LISTS_PATH!list-community.txt.new' -UseBasicParsing -TimeoutSec 120 } catch { exit 1 }"
 if !errorlevel!==0 (
     for %%A in ("!LISTS_PATH!list-community.txt.new") do set "filesize=%%~zA"
     if !filesize! GTR 1000 (
@@ -847,225 +781,3 @@ if "%extracted%"=="0" (
     exit
 )
 exit /b 0
-
-
-:: CHECK COMMAND
-:check_command
-where %~1 >nul 2>&1
-if errorlevel 1 (
-    call :PrintRed "Command '%~1' not found"
-)
-exit /b
-
-
-:: CHECK UPDATES SWITCH
-:check_updates_switch_status
-chcp 437 > nul
-
-set "checkUpdatesFlag=%~dp0utils\check_updates.enabled"
-
-if exist "%checkUpdatesFlag%" (
-    set "CheckUpdatesStatus=enabled"
-) else (
-    set "CheckUpdatesStatus=disabled"
-)
-exit /b
-
-
-:check_updates_switch
-chcp 437 > nul
-cls
-
-set "checkUpdatesFlag=%~dp0utils\check_updates.enabled"
-
-if not exist "%~dp0utils\" mkdir "%~dp0utils"
-
-if not exist "%checkUpdatesFlag%" (
-    echo Enabling check updates...
-    echo ENABLED > "%checkUpdatesFlag%"
-) else (
-    echo Disabling check updates...
-    del /f /q "%checkUpdatesFlag%"
-)
-
-pause
-goto menu
-
-
-:: IPSET SWITCH
-:ipset_switch_status
-chcp 437 > nul
-
-set "listFile=%~dp0lists\ipset-cloudflare.txt"
-for /f %%i in ('type "%listFile%" 2^>nul ^| find /c /v ""') do set "lineCount=%%i"
-
-if !lineCount!==0 (
-    set "IPsetStatus=any"
-) else (
-    findstr /R "^203\.0\.113\.113/32$" "%listFile%" >nul
-    if !errorlevel!==0 (
-        set "IPsetStatus=none"
-    ) else (
-        set "IPsetStatus=loaded"
-    )
-)
-exit /b
-
-
-:ipset_switch
-chcp 437 > nul
-cls
-
-set "listFile=%~dp0lists\ipset-cloudflare.txt"
-set "backupFile=%listFile%.backup"
-
-if "%IPsetStatus%"=="loaded" (
-    echo Switching to none mode...
-    copy /y "%listFile%" "%backupFile%" > nul
-    echo 203.0.113.113/32 > "%listFile%"
-    call :PrintYellow "Restart zapret to apply changes"
-) else if "%IPsetStatus%"=="none" (
-    echo Switching to any mode...
-    echo: > "%listFile%"
-    call :PrintYellow "Restart zapret to apply changes"
-) else (
-    echo Switching to loaded mode...
-    if exist "%backupFile%" (
-        copy /y "%backupFile%" "%listFile%" > nul
-        call :PrintYellow "Restored from backup. Restart zapret to apply changes"
-    ) else (
-        call :PrintRed "No backup found. Please update IP lists first."
-    )
-)
-
-pause
-goto menu
-
-
-:: CHECK UPDATES
-:service_check_updates
-cls
-chcp 65001 > nul
-
-echo Checking for updates...
-echo:
-
-set "UPDATE_URL=https://api.github.com/repos/Flowseal/zapret-discord-youtube/releases/latest"
-set "TEMP_FILE=%TEMP%\zapret_update_check.txt"
-
-powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { $r = Invoke-WebRequest -Uri '%UPDATE_URL%' -UseBasicParsing -TimeoutSec 10; $r.Content | Out-File -FilePath '%TEMP_FILE%' -Encoding UTF8 } catch { exit 1 }" 2>nul
-
-if !errorlevel!==0 (
-    for /f "tokens=2 delims=:," %%a in ('findstr /i "tag_name" "%TEMP_FILE%"') do (
-        set "REMOTE_VERSION=%%~a"
-        set "REMOTE_VERSION=!REMOTE_VERSION: =!"
-        set "REMOTE_VERSION=!REMOTE_VERSION:"=!"
-    )
-    
-    if defined REMOTE_VERSION (
-        echo Local version:  v%LOCAL_VERSION%
-        echo Remote version: !REMOTE_VERSION!
-        echo:
-        
-        if "!REMOTE_VERSION!" NEQ "v%LOCAL_VERSION%" (
-            call :PrintYellow "New version available!"
-            echo Download from: https://github.com/Flowseal/zapret-discord-youtube/releases
-        ) else (
-            call :PrintGreen "You have the latest version"
-        )
-    ) else (
-        call :PrintYellow "Could not parse version info"
-    )
-    
-    del /f /q "%TEMP_FILE%" 2>nul
-) else (
-    call :PrintRed "Failed to check for updates"
-)
-
-echo:
-if not "%~1"=="soft" pause
-if not "%~1"=="soft" goto menu
-exit /b
-
-
-:: HOSTS UPDATE
-:hosts_update
-chcp 437 > nul
-cls
-
-set "hostsFile=%SystemRoot%\System32\drivers\etc\hosts"
-set "hostsUrl=https://raw.githubusercontent.com/nickspaargaren/no-google/master/categories/discord-hosts.txt"
-set "tempFile=%TEMP%\zapret_hosts.txt"
-set "needsUpdate=0"
-
-echo Checking hosts file for Discord entries...
-echo:
-
-:: Download Discord hosts
-if exist "%SystemRoot%\System32\curl.exe" (
-    curl -L -s -o "%tempFile%" "%hostsUrl%" 2>nul
-) else (
-    powershell -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest -Uri '%hostsUrl%' -OutFile '%tempFile%' -UseBasicParsing -TimeoutSec 10 } catch { exit 1 }" 2>nul
-)
-
-if not exist "%tempFile%" (
-    call :PrintRed "Failed to download hosts file from repository"
-    pause
-    goto menu
-)
-
-:: Check if hosts already has Discord entries
-findstr /i "discord" "%hostsFile%" >nul 2>&1
-if !errorlevel! neq 0 (
-    echo Discord entries not found in hosts file
-    set "needsUpdate=1"
-)
-
-if "%needsUpdate%"=="1" (
-    echo:
-    call :PrintYellow "Hosts file may need Discord entries for voice to work"
-    call :PrintYellow "Opening the downloaded file and hosts location..."
-    
-    start notepad "%tempFile%"
-    explorer /select,"%hostsFile%"
-    
-    echo:
-    echo Please manually copy the entries from the downloaded file to your hosts file
-    echo as Administrator, then save and restart Discord.
-) else (
-    call :PrintGreen "Hosts file appears to have Discord entries already"
-    if exist "%tempFile%" del /f /q "%tempFile%"
-)
-
-echo:
-pause
-goto menu
-
-
-:: RUN TESTS
-:run_tests
-chcp 65001 >nul
-cls
-
-:: Check PowerShell version
-powershell -NoProfile -Command "if ($PSVersionTable -and $PSVersionTable.PSVersion -and $PSVersionTable.PSVersion.Major -ge 3) { exit 0 } else { exit 1 }" >nul 2>&1
-if %errorLevel% neq 0 (
-    call :PrintRed "PowerShell 3.0 or newer is required"
-    echo Please upgrade PowerShell and rerun this script.
-    echo:
-    pause
-    goto menu
-)
-
-:: Check if test script exists
-if not exist "%~dp0utils\test zapret.ps1" (
-    call :PrintRed "Test script not found: utils\test zapret.ps1"
-    pause
-    goto menu
-)
-
-echo Starting configuration tests in PowerShell window...
-echo:
-start "" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\test zapret.ps1"
-pause
-goto menu

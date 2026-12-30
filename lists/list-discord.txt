@@ -1,13 +1,3 @@
-*.discord.app:*
-*.discord.com
-*.discord.com:*
-*.discord.gg
-*.discord.gg:*
-*.discord.media
-*.discordapp.com
-*.discordapp.com:*
-*.discordapp.net
-*.discordapp.net:*
 airhorn.solutions
 airhornbot.com
 bigbeans.solutions
@@ -31,6 +21,7 @@ discordactivities.com
 discordapp.com
 discordapp.io
 discordapp.net
+discordapp.page.link
 discordcdn.com
 discordmerch.com
 discordpartygames.com
@@ -41,7 +32,7 @@ gateway.discord.gg
 hammerandchisel.ssl.zendesk.com
 images-ext-1.discordapp.net
 media.discordapp.net
+stable.dl2.discordapp.net
 watchanimeattheoffice.com
 www.discord.app
 www.discord.com
-stable.dl2.discordapp.net

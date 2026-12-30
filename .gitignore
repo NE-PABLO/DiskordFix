@@ -1,0 +1,10 @@
+# user state / runtime artifacts
+utils/game_filter.enabled
+utils/github_token.txt
+utils/test results/
+bin/gmode.flag
+lists/*.backup
+lists/*.new
+lists/*.test-backup.txt
+
+# archives are committed intentionally (DiscordFix_*.zip) - do not ignore
