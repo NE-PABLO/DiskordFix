@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=11.0.0"
+set "LOCAL_VERSION=11.1"
 chcp 65001 >nul
 
 :: External commands for use in bat files
@@ -71,9 +71,10 @@ echo 9. Update IP Lists
 echo 10. Cleanup WinDivert driver
 echo 11. Run Tests
 echo 12. Clear Discord Cache
+echo 13. Auto-select strategy (beta)
 echo 0. Exit
 echo:
-set /p menu_choice=Enter choice (0-12): 
+set /p menu_choice=Enter choice (0-13): 
 
 if "%menu_choice%"=="1" goto service_install
 if "%menu_choice%"=="2" goto service_remove
@@ -87,6 +88,7 @@ if "%menu_choice%"=="9" goto update_ipset
 if "%menu_choice%"=="10" goto windivert_cleanup
 if "%menu_choice%"=="11" goto run_tests
 if "%menu_choice%"=="12" goto clear_discord_cache
+if "%menu_choice%"=="13" goto auto_select
 if "%menu_choice%"=="0" exit /b
 goto menu
 
@@ -120,7 +122,12 @@ tasklist /FI "IMAGENAME eq winws.exe" | find /I "winws.exe" > nul
 if !errorlevel!==0 (
     call :PrintGreen "Bypass (winws.exe) is RUNNING."
 ) else (
-    call :PrintRed "Bypass (winws.exe) is NOT running."
+    tasklist /FI "IMAGENAME eq winws2.exe" | find /I "winws2.exe" > nul
+    if !errorlevel!==0 (
+        call :PrintGreen "Bypass (winws2.exe + Lua) is RUNNING."
+    ) else (
+        call :PrintRed "Bypass (winws.exe / winws2.exe) is NOT running."
+    )
 )
 
 pause
@@ -167,6 +174,10 @@ if !errorlevel!==0 (
 tasklist /FI "IMAGENAME eq winws.exe" | find /I "winws.exe" > nul
 if !errorlevel!==0 (
     taskkill /IM winws.exe /F > nul
+)
+tasklist /FI "IMAGENAME eq winws2.exe" | find /I "winws2.exe" > nul
+if !errorlevel!==0 (
+    taskkill /IM winws2.exe /F > nul
 )
 
 sc query "WinDivert" >nul 2>&1
@@ -217,7 +228,13 @@ if not defined selectedFile (
     goto menu
 )
 
-:: Parse args
+:: Detect engine: winws2 (Lua presets) or classic winws
+set "ENGINE=winws.exe"
+findstr /i /c:"winws2.exe" "!selectedFile!" >nul 2>&1 && set "ENGINE=winws2.exe"
+if "!ENGINE!"=="winws2.exe" goto parse_winws2
+
+:: Parse args (classic winws)
+call :game_switch_status
 set "args="
 set "capture=0"
 set "mergeargs=0"
@@ -226,6 +243,7 @@ set QUOTE="
 for /f "tokens=*" %%a in ('type "!selectedFile!"') do (
     set "line=%%a"
     call set "line=%%line:^!=EXCL_MARK%%"
+    set "line=!line:%%GameFilter%%=%GameFilter%!"
 
     echo !line! | findstr /i "winws.exe" >nul
     if not errorlevel 1 (
@@ -288,17 +306,60 @@ for /f "tokens=*" %%a in ('type "!selectedFile!"') do (
     )
 )
 
-:: Create service
 call :tcp_enable
-
 set ARGS=%args%
 call set "ARGS=%%ARGS:EXCL_MARK=^!%%"
+goto do_create_service
+
+:parse_winws2
+:: Parse args (winws2 + Lua): capture the start line and following ^-continued lines
+call :game_switch_status
+set "args=--chdir"
+set "capture=0"
+set QUOTE="
+
+for /f "usebackq tokens=*" %%a in ("!selectedFile!") do (
+    set "line=%%a"
+    if !capture!==0 if /i "!line:~0,6!"=="start " (
+        set "tail=!line:*winws2.exe"=!"
+        if not "!tail!"=="!line!" (
+            set "line=!tail!"
+            set "capture=1"
+        )
+    )
+
+    if !capture!==1 (
+        if "!line:~-1!"=="^" (
+            set "line=!line:~0,-1!"
+        ) else (
+            set "capture=2"
+        )
+        if "!line:~0,1!"==" " set "line=!line:~1!"
+        if "!line:~-1!"==" " set "line=!line:~0,-1!"
+
+        set "line=!line:%%BIN%%=.\!"
+        set "line=!line:%%LISTS%%=..\lists\!"
+        set "line=!line:%%LUA%%=..\lua\!"
+        set "line=!line:%%GameFilter%%=%GameFilter%!"
+        set "args=!args! !line!"
+    )
+)
+
+if not !capture!==2 (
+    echo Could not read the winws2 command from "!selectedFile!".
+    pause
+    goto menu
+)
+set "ARGS=!args:%QUOTE%=\%QUOTE%!"
+call :tcp_enable
+
+:do_create_service
 echo Final args: !ARGS!
 set SRVCNAME=zapret
 
 net stop %SRVCNAME% >nul 2>&1
 sc delete %SRVCNAME% >nul 2>&1
-sc create %SRVCNAME% binPath= "\"%BIN_PATH%winws.exe\" !ARGS!" DisplayName= "zapret" start= auto
+sc create %SRVCNAME% binPath= "\"%BIN_PATH%!ENGINE!\" !ARGS!" DisplayName= "zapret" start= auto
 sc description %SRVCNAME% "Zapret DPI bypass (DiscordFix)"
 sc start %SRVCNAME%
 for %%F in ("!file%choice%!") do (
@@ -585,8 +646,11 @@ echo Local version:  v%LOCAL_VERSION%
 echo Remote version: %REMOTE_VERSION%
 echo:
 
-:: simple version compare (not perfect but works for most cases)
-if "v%LOCAL_VERSION%"=="%REMOTE_VERSION%" (
+:: normalize versions to major.minor.patch (tag v11.1 == 11.1 == 11.1.0)
+set "RV=%REMOTE_VERSION:v=%"
+for /f "tokens=1,2,3 delims=." %%a in ("%RV%.0") do set "RV_N=%%a.%%b.%%c"
+for /f "tokens=1,2,3 delims=." %%a in ("%LOCAL_VERSION%.0") do set "LV_N=%%a.%%b.%%c"
+if "%RV_N%"=="%LV_N%" (
     call :PrintGreen "You have the latest version!"
 ) else (
     call :PrintYellow "New version available: %REMOTE_VERSION%"
@@ -594,6 +658,19 @@ if "v%LOCAL_VERSION%"=="%REMOTE_VERSION%" (
 )
 
 if not "%~1"=="soft" pause
+goto menu
+
+
+:: AUTO-SELECT
+:auto_select
+chcp 65001 >nul
+if not exist "%~dp0utils\autoselect.ps1" (
+    call :PrintRed "Auto-select script not found: utils\autoselect.ps1"
+    pause
+    goto menu
+)
+echo Starting auto-selection in PowerShell window...
+start "" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\autoselect.ps1"
 goto menu
 
 

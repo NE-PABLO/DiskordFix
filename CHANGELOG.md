@@ -1,5 +1,40 @@
 # Changelog
 
+## 11.1 — 2026-12-30
+Второй движок, автоподбор и CI. Репозиторий теперь публичный — проверка обновлений работает без токена.
+
+### Новое
+- **Движок winws2 v1.0.9 + Lua** (официальный [zapret-win-bundle](https://github.com/bol-van/zapret-win-bundle), 13.12.2026 — новее, чем winws2 v1.0.7 в Flowseal 2.0.0):
+  - `bin/winws2.exe` добавлен рядом с классическим `winws.exe` v72.13 — оба движка в сборке;
+  - `lua/`: официальные `zapret-lib.lua`, `zapret-antidpi.lua`, `zapret-auto.lua`, `zapret-obfs.lua`, `zapret-pcap.lua` + `blobs.lua` (загрузчик блобов под наш bin) и `quic-upgrade.lua`;
+  - новые блобы в bin: `quic_initial_www_google_com_2/3.bin`, `tls_clienthello_www_google_com_2/3.bin`, `stun2.bin`.
+- **Пресеты v11.1 на winws2** (декларативные профили, import-шаблоны, `--lua-desync`):
+  - `DiscordFix v11.1.bat` — только Discord (multisplit+seqovl, войс UDP 19294-19344/50000-50100);
+  - `DiscordFix v11.1 (ALT).bat` — для устойчивых DPI (fake с tls_mod + fakedsplit, tcp_ts, ip_id=zero, войс по ipset);
+  - `UltimateFix v11.1.bat` — Discord + YouTube + общие списки + игровой фильтр;
+  - `YoutubeFix v11.1.bat` — только YouTube.
+- **Автоподбор стратегии**: `АВТОПОДБОР стратегии.bat` + `utils/autoselect.ps1` (или `service.bat` → пункт 13). Прогоняет пресеты v11/v11.1, проверяет 7 HTTPS-эндпоинтов Discord/YouTube, выбирает лучший по числу успехов и задержке, сохраняет отчёт (`utils/autoselect_report.txt`) и победителя (`utils/best_preset.txt`). UDP-войс проверяется вручную в Discord.
+- **CI (GitHub Actions)**:
+  - `release.yml` — по тегу `v*`: статические проверки → сборка `DiscordFix_<версия>.zip` → GitHub Release с архивом;
+  - `checks.yml` — статические проверки на каждый push/PR;
+  - `scripts/check_build.py` — CRLF, дубли меток, ссылки пресетов на файлы, блобы и Lua-функции, версии, совместимость Lua;
+  - `scripts/make_release.py` — сборка архива из git-tracked файлов.
+
+### Исправления
+- `service.bat` v11.1:
+  - установка службы понимает **оба движка**: winws2-пресеты парсятся в режиме `--chdir` с относительными путями (как в Flowseal 2.0.0), классические — старым парсером;
+  - статус и удаление службы видят `winws2.exe`;
+  - исправлено сравнение версий при проверке обновлений (`v11.1` == `11.1` == `11.1.0`; раньше всегда показывало «доступна новая версия»);
+  - подстановка `%GameFilter%` при установке пресетов с игровым фильтром (раньше попадала в аргументы буквально).
+- **62 старых батника переведены с LF на CRLF** (наследие 10.2; LF ломает разбор меток и многострочных команд в cmd).
+
+### Совместимость
+- Классический `winws.exe` v72.13 и все ~100 старых пресетов сохранены — поведение не ломается.
+- Lua-библиотеки и winws2 из одного релиза bundle (NFQWS2_COMPAT_VER=6 совпадает).
+
+### Known limitations
+- По-прежнему **не прогнано на Windows** (сборка в Linux-среде): проверки статические + сверка всех опций пресетов с help-строками winws2 v1.0.9. Нужен живой тест: автоподбор, войс, `utils/test zapret.ps1`.
+
 ## 11.0 (MVP) — 2026-12-30
 Первый релиз продолжаемой сборки (оригинал 10.2 заброшен автором).
 
