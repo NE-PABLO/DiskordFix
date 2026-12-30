@@ -31,6 +31,7 @@ def main():
             return False
         if f.startswith("utils/") and f.split("/")[-1] in (
             "github_token.txt", "best_preset.txt", "autoselect_report.txt",
+            "quicksetup_report.txt", "quicksetup_winners.txt",
             "game_filter.enabled",
         ):
             return False

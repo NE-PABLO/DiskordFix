@@ -120,7 +120,8 @@ for exe, min_size in [("winws.exe", 100_000), ("winws2.exe", 400_000)]:
         err(f"bin/{exe} missing or too small")
 
 # 10. Updater and auto-select present
-for f in ["utils/update.ps1", "utils/autoselect.ps1", "ОБНОВИТЬ сборку.bat", "АВТОПОДБОР стратегии.bat"]:
+for f in ["utils/update.ps1", "utils/autoselect.ps1", "utils/quicksetup.ps1",
+          "ОБНОВИТЬ сборку.bat", "АВТОПОДБОР стратегии.bat", "БЫСТРАЯ НАСТРОЙКА.bat"]:
     if not (ROOT / f).exists():
         err(f"missing {f}")
 

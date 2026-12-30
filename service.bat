@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=11.2"
+set "LOCAL_VERSION=11.3"
 chcp 65001 >nul
 
 :: External commands for use in bat files
@@ -72,9 +72,10 @@ echo 10. Cleanup WinDivert driver
 echo 11. Run Tests
 echo 12. Clear Discord Cache
 echo 13. Auto-select strategy (beta)
+echo 14. Quick setup (best for YouTube / Discord+voice / both)
 echo 0. Exit
 echo:
-set /p menu_choice=Enter choice (0-13): 
+set /p menu_choice=Enter choice (0-14): 
 
 if "%menu_choice%"=="1" goto service_install
 if "%menu_choice%"=="2" goto service_remove
@@ -89,6 +90,7 @@ if "%menu_choice%"=="10" goto windivert_cleanup
 if "%menu_choice%"=="11" goto run_tests
 if "%menu_choice%"=="12" goto clear_discord_cache
 if "%menu_choice%"=="13" goto auto_select
+if "%menu_choice%"=="14" goto quick_setup
 if "%menu_choice%"=="0" exit /b
 goto menu
 
@@ -671,6 +673,19 @@ if not exist "%~dp0utils\autoselect.ps1" (
 )
 echo Starting auto-selection in PowerShell window...
 start "" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\autoselect.ps1"
+goto menu
+
+
+:: QUICK SETUP
+:quick_setup
+chcp 65001 >nul
+if not exist "%~dp0utils\quicksetup.ps1" (
+    call :PrintRed "Quick setup script not found: utils\quicksetup.ps1"
+    pause
+    goto menu
+)
+echo Starting quick setup in PowerShell window...
+start "" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0utils\quicksetup.ps1"
 goto menu
 
 
