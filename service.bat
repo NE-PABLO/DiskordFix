@@ -1,5 +1,5 @@
 @echo off
-set "LOCAL_VERSION=11.3"
+set "LOCAL_VERSION=11.4"
 chcp 65001 >nul
 
 :: External commands for use in bat files
@@ -30,6 +30,21 @@ if "%~1"=="check_updates" (
     exit /b
 )
 
+:: Non-interactive preset install (used by quick setup / scripts)
+if /i "%~1"=="install_preset" (
+    if "%~2"=="" (
+        echo Usage: service.bat install_preset "pre-configs\Preset.bat"
+        exit /b 1
+    )
+    net session >nul 2>&1
+    if errorlevel 1 (
+        echo [ERROR] install_preset requires admin rights.
+        exit /b 1
+    )
+    set "INSTALL_PRESET=%~2"
+    goto admin_ok
+)
+
 :: Check if admin
 if "%1"=="admin" (
     call :check_command chcp
@@ -48,8 +63,21 @@ if "%1"=="admin" (
     exit
 )
 
+:admin_ok
 :: MENU
 setlocal EnableDelayedExpansion
+if defined INSTALL_PRESET (
+    set "selectedFile=!INSTALL_PRESET!"
+    if not exist "!selectedFile!" (
+        echo [ERROR] Preset not found: !selectedFile!
+        exit /b 1
+    )
+    cd /d "%~dp0"
+    set "BIN_PATH=%~dp0bin\"
+    set "LISTS_PATH=%~dp0lists\"
+    chcp 65001 >nul
+    goto service_install_direct
+)
 :menu
 cls
 call :game_switch_status
@@ -230,6 +258,7 @@ if not defined selectedFile (
     goto menu
 )
 
+:service_install_direct
 :: Detect engine: winws2 (Lua presets) or classic winws
 set "ENGINE=winws.exe"
 findstr /i /c:"winws2.exe" "!selectedFile!" >nul 2>&1 && set "ENGINE=winws2.exe"
@@ -349,6 +378,7 @@ for /f "usebackq tokens=*" %%a in ("!selectedFile!") do (
 
 if not !capture!==2 (
     echo Could not read the winws2 command from "!selectedFile!".
+    if defined INSTALL_PRESET exit /b 1
     pause
     goto menu
 )
@@ -364,13 +394,22 @@ sc delete %SRVCNAME% >nul 2>&1
 sc create %SRVCNAME% binPath= "\"%BIN_PATH%!ENGINE!\" !ARGS!" DisplayName= "zapret" start= auto
 sc description %SRVCNAME% "Zapret DPI bypass (DiscordFix)"
 sc start %SRVCNAME%
-for %%F in ("!file%choice%!") do (
+for %%F in ("!selectedFile!") do (
     set "filename=%%~nF"
 )
 reg add "HKLM\System\CurrentControlSet\Services\zapret" /v zapret-discordfix /t REG_SZ /d "!filename!" /f
 
-pause
-goto menu
+if not defined INSTALL_PRESET (
+    pause
+    goto menu
+)
+sc query %SRVCNAME% | findstr /i "RUNNING" >nul
+if errorlevel 1 (
+    echo [ERROR] Service failed to start. See messages above.
+    exit /b 1
+)
+echo [OK] Service installed: preset will start with Windows.
+exit /b 0
 
 
 :: DIAGNOSTICS

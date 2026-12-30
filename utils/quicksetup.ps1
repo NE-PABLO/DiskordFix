@@ -1,4 +1,4 @@
-﻿# DiscordFix 11.3 - БЫСТРАЯ НАСТРОЙКА
+﻿# DiscordFix 11.4 - БЫСТРАЯ НАСТРОЙКА
 # Быстрый прогон пресетов и три рекомендации:
 #   1) лучший ТОЛЬКО для YouTube
 #   2) лучший для Discord С ВОЙСОМ (учитываются только пресеты с войс-портами UDP 19294-19344)
@@ -7,7 +7,8 @@
 # таймаут 4.5 с вместо 8, старт движка ожидается опросом вместо фиксированных 5 с,
 # UDP/STUN-проба выполняется одновременно с HTTPS-проверками.
 # Волна 2 (старые стратегии) запускается только если хотя бы одна категория без полного победителя.
-# Требования: админ, служба "zapret" не установлена/остановлена.
+# Каждый победитель можно просто запустить или запустить + добавить в автозапуск (служба).
+# Требования: админ. Если служба "zapret" запущена - скрипт предложит остановить и удалить её.
 
 param([string[]]$Presets, [switch]$NoLegacy)
 
@@ -26,12 +27,6 @@ if (-not (Test-Admin)) {
     exit 1
 }
 
-$svc = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
-if ($svc -and $svc.Status -eq 'Running') {
-    Write-Host '[ОШИБКА] Служба "zapret" запущена. Сначала удали её (service.bat -> Remove Services),' -ForegroundColor Red
-    Write-Host '         затем запусти быструю настройку снова.' -ForegroundColor Red
-    exit 1
-}
 
 $wave1 = @(
     'UltimateFix v11.1.bat',
@@ -191,6 +186,24 @@ function Stop-Zapret {
     Start-Sleep -Milliseconds 400
 }
 
+function Remove-ZapretService {
+    $svc = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
+    if ($svc) {
+        if ($svc.Status -eq 'Running') { Stop-Service -Name 'zapret' -Force -ErrorAction SilentlyContinue }
+        & sc.exe delete zapret | Out-Null
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+function Install-PresetService {
+    param([string]$Preset)
+    $bat = Join-Path $script:preconfigs $Preset
+    $svcBat = Join-Path $script:root 'service.bat'
+    $argLine = '/s /c ""{0}" install_preset "{1}""' -f $svcBat, $bat
+    $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList $argLine -Wait -NoNewWindow -PassThru
+    return ($proc.ExitCode -eq 0)
+}
+
 function Wait-Engine {
     for ($i = 0; $i -lt 16; $i++) {
         if (Get-Process -Name 'winws','winws2' -ErrorAction SilentlyContinue) { return $true }
@@ -297,6 +310,16 @@ try {
     Log 'Войс-категория: только пресеты с портами UDP 19294-19344 (старые v10 без войса не участвуют).'
     Log ''
 
+    $svc = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
+    if ($svc -and $svc.Status -eq 'Running') {
+        Write-Host 'Служба "zapret" (автозапуск) запущена. Для прогона тестов её нужно остановить и удалить.' -ForegroundColor Yellow
+        Write-Host 'Вернуть в автозапуск можно в конце: вариант "Запустить + добавить в автозапуск".' -ForegroundColor Yellow
+        $ans = Read-Host 'Остановить и удалить службу сейчас? (Y/N)'
+        if ($ans -notmatch '^[YyДд]') { exit 1 }
+        Remove-ZapretService
+        Log 'Служба zapret остановлена и удалена на время прогона.' 'Yellow'
+    }
+
     Stop-Zapret
     Write-Host 'Замер без обхода (baseline)...' -ForegroundColor Yellow
     $base = Test-RoundParallel
@@ -397,6 +420,35 @@ try {
             Write-Host 'Для этой категории рабочий пресет не найден - запускать нечего.' -ForegroundColor Red
             continue
         }
+        Write-Host ''
+        Write-Host ("Выбран пресет: {0}" -f $pick.Preset) -ForegroundColor Cyan
+        Write-Host '  1 - Просто запустить (до перезагрузки или закрытия окна обхода)'
+        Write-Host '  2 - Запустить + добавить в автозапуск (служба Windows, включается при старте)'
+        Write-Host '  0 - Назад'
+        $how = Read-Host 'Как запустить? (0-2)'
+        if ($how -eq '0') { continue }
+        if ($how -eq '2') {
+            Stop-Zapret
+            Write-Host 'Устанавливаю службу...' -ForegroundColor Yellow
+            if (Install-PresetService -Preset $pick.Preset) {
+                $launched = $true
+                Set-Content -Path (Join-Path $utilsDir 'best_preset.txt') -Value $pick.Preset -Encoding UTF8
+                Write-Host ("Готово: {0} запущен как служба и будет включаться при старте Windows." -f $pick.Preset) -ForegroundColor Green
+                Write-Host 'Проверь: голосовой канал Discord и видео на YouTube.' -ForegroundColor Yellow
+                Write-Host 'Убрать из автозапуска: service.bat -> Remove Services.' -ForegroundColor DarkGray
+            } else {
+                Write-Host '[ОШИБКА] Не удалось установить службу. Попробуй "просто запустить" или service.bat -> Install as Service.' -ForegroundColor Red
+            }
+            continue
+        }
+        if ($how -ne '1') { Write-Host 'Неверный выбор.' -ForegroundColor Red; continue }
+        $svc = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
+        if ($svc -and $svc.Status -eq 'Running') {
+            Write-Host 'Служба zapret запущена - два обхода одновременно конфликтуют.' -ForegroundColor Yellow
+            $a = Read-Host 'Остановить и удалить службу, затем просто запустить пресет? (Y/N)'
+            if ($a -notmatch '^[YyДд]') { continue }
+            Remove-ZapretService
+        }
         Stop-Zapret
         $bat = Join-Path $preconfigs $pick.Preset
         Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"`"$bat`"`"" -WindowStyle Minimized
@@ -404,10 +456,12 @@ try {
         Set-Content -Path (Join-Path $utilsDir 'best_preset.txt') -Value $pick.Preset -Encoding UTF8
         Write-Host ("Запущен: {0}" -f $pick.Preset) -ForegroundColor Green
         Write-Host 'Проверь: голосовой канал Discord и видео на YouTube.' -ForegroundColor Yellow
-        Write-Host 'Чтобы включить автозапуск при старте Windows: service.bat -> Install as Service -> этот пресет.' -ForegroundColor DarkGray
+        Write-Host 'Хочешь автозапуск - выбери этот пресет ещё раз и вариант 2.' -ForegroundColor DarkGray
     }
 } finally {
-    if (-not $launched) { Stop-Zapret }
+    $svc = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
+    $svcRunning = ($svc -and $svc.Status -eq 'Running')
+    if (-not $launched -and -not $svcRunning) { Stop-Zapret }
     $pool.Close()
     $pool.Dispose()
 }
