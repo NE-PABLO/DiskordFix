@@ -17,3 +17,6 @@ jobs:
 
       - name: Static checks
         run: python scripts/check_build.py
+      - name: PowerShell syntax checks
+        shell: pwsh
+        run: ./scripts/check_ps1.ps1

@@ -40,6 +40,7 @@ $wave1 = @(
 $wave2 = @(
     'UltimateFix v9.3.bat',
     'UltimateFix v9.2.bat',
+    'UltimateFix v9.2 (voice fix).bat',
     'UltimateFix.bat',
     'UltimateFix_ALT.bat',
     'UltimateFix_ALT_v2.bat',
@@ -157,7 +158,7 @@ function Test-Preset {
         $color = if ($passed -eq $total) { 'Green' } elseif ($passed -gt 0) { 'Yellow' } else { 'Red' }
         Log ("  {0,-8} {1}/{2}" -f $g, $passed, $total) $color
     }
-    Log ("  Score: $ok / $($endpoints.Count)  (total $totalMs ms)" 'Green')
+    Log ("  Score: $ok / $($endpoints.Count)  (total $totalMs ms)") 'Green'
     Log ""
     return [pscustomobject]@{ Preset = $Preset; Score = $ok; GroupsFull = $groupsFull; GroupOk = $groupOk; TotalMs = $totalMs }
 }

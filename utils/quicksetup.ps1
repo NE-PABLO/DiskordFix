@@ -1,8 +1,8 @@
-﻿# DiscordFix 11.4 - БЫСТРАЯ НАСТРОЙКА
+﻿# DiscordFix 11.5 - БЫСТРАЯ НАСТРОЙКА
 # Быстрый прогон пресетов и три рекомендации:
 #   1) лучший ТОЛЬКО для YouTube
 #   2) лучший для Discord С ВОЙСОМ (учитываются только пресеты с войс-портами UDP 19294-19344)
-#   3) лучший для Discord + YouTube ОДНОВРЕМЕННО
+#   3) лучший для Discord + войс + YouTube ОДНОВРЕМЕННО (среди полностью прошедших приоритет у пресетов с войс-портами)
 # Ускорение против АВТОПОДБОР: все 7 HTTPS-проверок идут ПАРАЛЛЕЛЬНО (runspace pool),
 # таймаут 4.5 с вместо 8, старт движка ожидается опросом вместо фиксированных 5 с,
 # UDP/STUN-проба выполняется одновременно с HTTPS-проверками.
@@ -31,6 +31,7 @@ if (-not (Test-Admin)) {
 $wave1 = @(
     'UltimateFix v11.1.bat',
     'UltimateFix v11.bat',
+    'UltimateFix v9.2 (voice fix).bat',
     'DiscordFix v11.1.bat',
     'DiscordFix v11.1 (ALT).bat',
     'DiscordFix v11.bat',
@@ -382,10 +383,13 @@ try {
     Log '=== РЕКОМЕНДАЦИИ ===' 'Green'
     $ytLine = if ($bestYt -and $bestYt.YtOk -gt 0) { "{0}  (YouTube {1}/2)" -f $bestYt.Preset, $bestYt.YtOk } else { 'не найден рабочий пресет' }
     $dcLine = if ($bestDc -and $bestDc.DcOk -gt 0) { "{0}  (Discord {1}/5, войс-порты: {2})" -f $bestDc.Preset, $bestDc.DcOk, $(if ($bestDc.Voice) { 'да' } else { 'НЕТ - войс может не работать!' }) } else { 'не найден рабочий пресет' }
-    $bothLine = if ($bestBoth -and $bestBoth.TotalOk -gt 0) { "{0}  (D {1}/5 + Y {2}/2)" -f $bestBoth.Preset, $bestBoth.DcOk, $bestBoth.YtOk } else { 'не найден рабочий пресет' }
+    $bothLine = if ($bestBoth -and $bestBoth.TotalOk -gt 0) { "{0}  (D {1}/5 + Y {2}/2, войс-порты: {3})" -f $bestBoth.Preset, $bestBoth.DcOk, $bestBoth.YtOk, $(if ($bestBoth.Voice) { 'да' } else { 'НЕТ' }) } else { 'не найден рабочий пресет' }
     Log ("  1. Только YouTube:      {0}" -f $ytLine)
     Log ("  2. Discord + войс:      {0}" -f $dcLine)
-    Log ("  3. Discord + YouTube:   {0}" -f $bothLine)
+    Log ("  3. Discord+войс+YouTube: {0}" -f $bothLine)
+    if ($bestBoth -and -not $bestBoth.Voice) {
+        Log 'Внимание: победитель категории 3 не покрывает войс-порты - войс может не работать. Смотри таблицу (п.4).' 'Yellow'
+    }
     Log ''
     Log 'ВАЖНО: скрипт проверяет HTTPS-доступность и UDP-путь (STUN). Сам войс проверь в голосовом' 'Yellow'
     Log 'канале Discord после запуска пресета. Если войс молчит - попробуй другой пресет из таблицы (п.4).' 'Yellow'
@@ -405,7 +409,7 @@ try {
         Write-Host 'Что запустить?' -ForegroundColor Cyan
         Write-Host ("  1 - Только YouTube:     {0}" -f $(if ($bestYt) { $bestYt.Preset } else { '-' }))
         Write-Host ("  2 - Discord + войс:     {0}" -f $(if ($bestDc) { $bestDc.Preset } else { '-' }))
-        Write-Host ("  3 - Discord + YouTube:  {0}" -f $(if ($bestBoth) { $bestBoth.Preset } else { '-' }))
+        Write-Host ("  3 - Discord+войс+YouTube: {0}{1}" -f $(if ($bestBoth) { $bestBoth.Preset } else { '-' }), $(if ($bestBoth -and $bestBoth.Voice) { '  (войс:да)' } elseif ($bestBoth) { '  (войс:НЕТ)' } else { '' }))
         Write-Host '  4 - Полная таблица результатов'
         Write-Host '  0 - Выход (ничего не запускать)'
         $choice = Read-Host 'Выбор (0-4)'
